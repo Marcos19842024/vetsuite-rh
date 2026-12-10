@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+build/
+dist/
+*.spec
+*.app/
+database/
+expedientes_locales/
+config.py
