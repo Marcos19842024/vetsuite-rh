@@ -2,5 +2,4 @@ customtkinter
 supabase
 fpdf2
 pillow
-plyer
 pyinstaller

@@ -12,18 +12,26 @@ from PIL import Image
 supabase: Client = create_client(config.SUPABASE_URL, config.SUPABASE_KEY)
 
 def lanzar_notificacion(titulo: str, mensaje: str):
-    """Muestra una alerta nativa en macOS o Windows."""
-    if platform.system() == "Darwin":  # macOS
-        comando = f'display notification "{mensaje}" with title "{titulo}" sound name "Glass"'
-        subprocess.run(["osascript", "-e", comando])
-    else:
-        from plyer import notification
-        notification.notify(
-            title=titulo,
-            message=mensaje,
-            app_name="Sistema RH - VetSuite",
-            timeout=5
-        ) # type: ignore
+    """Muestra una alerta nativa en macOS o Windows sin librerías externas."""
+    try:
+        sistema = platform.system()
+        if sistema == "Darwin":  # macOS
+            comando = f'display notification "{mensaje}" with title "{titulo}" sound name "Glass"'
+            subprocess.run(["osascript", "-e", comando])
+        elif sistema == "Windows":  # Windows (Notificación nativa vía PowerShell)
+            ps_script = f'''
+            Add-Type -AssemblyName System.Windows.Forms
+            $notify = New-Object System.Windows.Forms.NotifyIcon
+            $notify.Icon = [System.Drawing.SystemIcons]::Information
+            $notify.Visible = $true
+            $notify.ShowBalloonTip(5000, "{titulo}", "{mensaje}", [System.Windows.Forms.ToolTipIcon]::Info)
+            '''
+            subprocess.run(
+                ["powershell", "-WindowStyle", "Hidden", "-Command", ps_script],
+                creationflags=subprocess.CREATE_NO_WINDOW # type: ignore
+            )
+    except Exception as e:
+        print(f"Aviso de notificación: {e}")
 
 def optimizar_archivo_para_nube(ruta_original: str) -> str:
     """
