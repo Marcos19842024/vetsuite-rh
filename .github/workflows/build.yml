@@ -1,14 +1,16 @@
-name: Compilar vetsuite_rh (macOS y Windows)
+name: Compilar vetsuite_rh Windows
 
 on:
   push:
     tags:
       - 'v*'
+
 permissions:
   contents: write
+
 jobs:
-  build-macos:
-    runs-on: macos-latest
+  build-windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -18,43 +20,14 @@ jobs:
           python-version: '3.12'
 
       - name: Instalar dependencias
-        run: pip install -r requirements.txt
+        run: pip install customtkinter supabase fpdf2 pillow pyinstaller
 
-      - name: Compilar .app para macOS
+      - name: Compilar exe y comprimir en ZIP
         run: |
-          pyinstaller --noconfirm --windowed --name "vetsuite_rh" \
-            --add-data "assets:assets" \
-            --collect-all customtkinter \
-            main.py
-          cd dist && zip -r vetsuite_rh-macOS.zip vetsuite_rh.app
-
-      - name: Publicar Release macOS
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/vetsuite_rh-macOS.zip
-
-  build-windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configurar Python 64-bit
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Instalar dependencias
-        run: pip install -r requirements.txt
-
-      - name: Compilar .exe para Windows 11
-        run: |
-          pyinstaller --noconfirm --onefile --windowed --name "vetsuite_rh" `
-            --add-data "assets;assets" `
-            --collect-all customtkinter `
-            main.py
+          pyinstaller --noconfirm --onefile --windowed --name "vetsuite_rh" --add-data "assets;assets" --collect-all customtkinter main.py
           Compress-Archive -Path dist\vetsuite_rh.exe -DestinationPath dist\vetsuite_rh-Windows.zip
 
-      - name: Publicar Release Windows
+      - name: Subir Release a GitHub
         uses: softprops/action-gh-release@v2
         with:
           files: dist/vetsuite_rh-Windows.zip
