@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configurar Python
+      - name: Configurar Python 64-bit
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -46,14 +46,15 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
-      - name: Compilar .exe para Windows
+      - name: Compilar .exe para Windows 11
         run: |
           pyinstaller --noconfirm --onefile --windowed --name "vetsuite_rh" `
             --add-data "assets;assets" `
             --collect-all customtkinter `
             main.py
+          Compress-Archive -Path dist\vetsuite_rh.exe -DestinationPath dist\vetsuite_rh-Windows.zip
 
       - name: Publicar Release Windows
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/vetsuite_rh.exe
+          files: dist/vetsuite_rh-Windows.zip
