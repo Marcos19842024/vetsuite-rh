@@ -8,4 +8,4 @@ dist/
 *.app/
 database/
 expedientes_locales/
-config.py
+credenciales.json
