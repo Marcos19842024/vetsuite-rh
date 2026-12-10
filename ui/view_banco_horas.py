@@ -231,105 +231,98 @@ class VistaBancoHoras(ctk.CTkFrame):
             text=f"Semana: {self.lunes_actual.strftime('%d/%m/%Y')} al {domingo_actual.strftime('%d/%m/%Y')}"
         )
 
-        try:
-            res_sem = (
-                supabase.table("banco_horas")
-                .select("*")
-                .gte("fecha", self.lunes_actual.isoformat())
-                .lte("fecha", domingo_actual.isoformat())
-                .execute()
+        lbl_cargando = ctk.CTkLabel(self.tabla_scroll, text="⏳ Sincronizando banco de horas...", text_color="gray")
+        lbl_cargando.grid(row=0, column=0, columnspan=11, pady=30)
+
+        def consultar_datos():
+            try:
+                # UNA sola consulta trae todo el banco de horas (es muy ligero)
+                res = supabase.table("banco_horas").select("*").execute()
+                return res.data
+            except Exception:
+                return []
+
+        def pintar_tabla(todos_movs: list):
+            if not self.winfo_exists():
+                return
+            lbl_cargando.destroy()
+
+            ini_str = self.lunes_actual.isoformat()
+            fin_str = domingo_actual.isoformat()
+
+            mapa_celdas = {}
+            saldos_historicos = {}
+
+            for m in todos_movs:
+                val = float(m["horas"]) if m["tipo"] == "A_FAVOR" else -float(m["horas"])
+                saldos_historicos[m["empleado_id"]] = saldos_historicos.get(m["empleado_id"], 0.0) + val
+                if ini_str <= m["fecha"] <= fin_str:
+                    mapa_celdas.setdefault((m["empleado_id"], m["fecha"]), []).append(m)
+
+            encabezados = (
+                ["Colaborador", "Área"]
+                + [f"{DIAS_SEMANA[i]}\n{(self.lunes_actual + timedelta(days=i)).strftime('%d/%m')}" for i in range(7)]
+                + ["Semana", "Acumulado"]
             )
-            movs_semana = res_sem.data
 
-            res_all = supabase.table("banco_horas").select("empleado_id, tipo, horas").execute()
-            movs_totales = res_all.data
-        except Exception:
-            movs_semana, movs_totales = [], []
+            for col_idx, texto_col in enumerate(encabezados):
+                celda_h = ctk.CTkFrame(self.tabla_scroll, fg_color="#1E293B", corner_radius=4, height=40)
+                celda_h.grid(row=0, column=col_idx, padx=2, pady=(2, 6), sticky="nsew")
+                ctk.CTkLabel(celda_h, text=texto_col, font=ctk.CTkFont(size=11, weight="bold"), text_color="#FFFFFF").pack(expand=True, pady=4)
 
-        mapa_celdas = {}
-        for m in movs_semana:
-            mapa_celdas.setdefault((m["empleado_id"], m["fecha"]), []).append(m) # type: ignore
+            for row_idx, emp in enumerate(self.empleados_lista, start=1):
+                bg_fila = ("#FFFFFF", "#1E293B") if row_idx % 2 == 1 else ("#F1F5F9", "#172033")
+                balance_semanal = 0.0
 
-        saldos_historicos = {}
-        for m in movs_totales:
-            val = float(m["horas"]) if m["tipo"] == "A_FAVOR" else -float(m["horas"]) # type: ignore
-            saldos_historicos[m["empleado_id"]] = saldos_historicos.get(m["empleado_id"], 0.0) + val # type: ignore
+                c_nom = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
+                c_nom.grid(row=row_idx, column=0, padx=2, pady=2, sticky="nsew")
+                ctk.CTkLabel(c_nom, text=f"[{emp['numero_empleado']}] {emp['nombre_completo']}", font=ctk.CTkFont(size=12, weight="bold"), anchor="w").pack(fill="x", padx=8, pady=8)
 
-        encabezados = (
-            ["Colaborador", "Área"]
-            + [f"{DIAS_SEMANA[i]}\n{(self.lunes_actual + timedelta(days=i)).strftime('%d/%m')}" for i in range(7)]
-            + ["Semana", "Acumulado"]
-        )
+                c_area = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
+                c_area.grid(row=row_idx, column=1, padx=2, pady=2, sticky="nsew")
+                ctk.CTkLabel(c_area, text=emp["area"], font=ctk.CTkFont(size=12), text_color="gray").pack(expand=True, padx=6, pady=8)
 
-        for col_idx, texto_col in enumerate(encabezados):
-            celda_h = ctk.CTkFrame(self.tabla_scroll, fg_color="#1E293B", corner_radius=4, height=40)
-            celda_h.grid(row=0, column=col_idx, padx=2, pady=(2, 6), sticky="nsew")
-            ctk.CTkLabel(
-                celda_h, text=texto_col, font=ctk.CTkFont(size=11, weight="bold"), text_color="#FFFFFF"
-            ).pack(expand=True, pady=4)
+                for d_idx in range(7):
+                    fecha_dia = (self.lunes_actual + timedelta(days=d_idx)).isoformat()
+                    registros_dia = mapa_celdas.get((emp["id"], fecha_dia), [])
+                    c_dia = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
+                    c_dia.grid(row=row_idx, column=d_idx + 2, padx=2, pady=2, sticky="nsew")
 
-        for row_idx, emp in enumerate(self.empleados_lista, start=1):
-            bg_fila = ("#FFFFFF", "#1E293B") if row_idx % 2 == 1 else ("#F1F5F9", "#172033")
-            balance_semanal = 0.0
-
-            c_nom = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
-            c_nom.grid(row=row_idx, column=0, padx=2, pady=2, sticky="nsew")
-            ctk.CTkLabel(
-                c_nom, text=f"[{emp['numero_empleado']}] {emp['nombre_completo']}",
-                font=ctk.CTkFont(size=12, weight="bold"), anchor="w"
-            ).pack(fill="x", padx=8, pady=8)
-
-            c_area = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
-            c_area.grid(row=row_idx, column=1, padx=2, pady=2, sticky="nsew")
-            ctk.CTkLabel(
-                c_area, text=emp["area"], font=ctk.CTkFont(size=12), text_color="gray"
-            ).pack(expand=True, padx=6, pady=8)
-
-            for d_idx in range(7):
-                fecha_dia = (self.lunes_actual + timedelta(days=d_idx)).isoformat()
-                registros_dia = mapa_celdas.get((emp["id"], fecha_dia), [])
-                c_dia = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
-                c_dia.grid(row=row_idx, column=d_idx + 2, padx=2, pady=2, sticky="nsew")
-
-                if not registros_dia:
-                    ctk.CTkButton(
-                        c_dia, text="+", height=26, fg_color="transparent",
-                        text_color=("#CBD5E1", "#475569"), hover_color=("#E2E8F0", "#334155"),
-                        command=lambda e=emp, f=fecha_dia: self.abrir_modal_movimiento(emp_pre=e, fecha_pre=f)
-                    ).pack(fill="both", expand=True, padx=4, pady=4)
-                else:
-                    for reg in registros_dia:
-                        es_favor = reg["tipo"] == "A_FAVOR"
-                        valor = float(reg["horas"])
-                        valor_signo = valor if es_favor else -valor
-                        balance_semanal += valor_signo
-
+                    if not registros_dia:
                         ctk.CTkButton(
-                            c_dia,
-                            text=formatear_hm(valor_signo, mostrar_signo=True),
-                            height=26, corner_radius=6,
-                            font=ctk.CTkFont(size=12, weight="bold"),
-                            text_color=("#059669", "#34D399") if es_favor else ("#D97706", "#FBBF24"),
-                            fg_color=("#ECFDF5", "#064E3B") if es_favor else ("#FFFBEB", "#78350F"),
-                            hover_color=("#D1FAE5", "#065F46") if es_favor else ("#FEF3C7", "#92400E"),
-                            command=lambda r=reg: self.abrir_modal_movimiento(mov=r)
-                        ).pack(fill="x", padx=4, pady=3)
+                            c_dia, text="+", height=26, fg_color="transparent",
+                            text_color=("#CBD5E1", "#475569"), hover_color=("#E2E8F0", "#334155"),
+                            command=lambda e=emp, f=fecha_dia: self.abrir_modal_movimiento(emp_pre=e, fecha_pre=f)
+                        ).pack(fill="both", expand=True, padx=4, pady=4)
+                    else:
+                        for reg in registros_dia:
+                            es_favor = reg["tipo"] == "A_FAVOR"
+                            valor = float(reg["horas"])
+                            valor_signo = valor if es_favor else -valor
+                            balance_semanal += valor_signo
 
-            # Columna 9: Balance Semanal
-            c_sem = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
-            c_sem.grid(row=row_idx, column=9, padx=2, pady=2, sticky="nsew")
-            col_s = ("#059669", "#34D399") if balance_semanal > 0 else (("#DC2626", "#F87171") if balance_semanal < 0 else "gray")
-            ctk.CTkLabel(
-                c_sem, text=formatear_hm(balance_semanal, mostrar_signo=True),
-                font=ctk.CTkFont(size=12, weight="bold"), text_color=col_s
-            ).pack(expand=True, pady=8)
+                            ctk.CTkButton(
+                                c_dia,
+                                text=formatear_hm(valor_signo, mostrar_signo=True),
+                                height=26, corner_radius=6,
+                                font=ctk.CTkFont(size=12, weight="bold"),
+                                text_color=("#059669", "#34D399") if es_favor else ("#D97706", "#FBBF24"),
+                                fg_color=("#ECFDF5", "#064E3B") if es_favor else ("#FFFBEB", "#78350F"),
+                                hover_color=("#D1FAE5", "#065F46") if es_favor else ("#FEF3C7", "#92400E"),
+                                command=lambda r=reg: self.abrir_modal_movimiento(mov=r)
+                            ).pack(fill="x", padx=4, pady=3)
 
-            # Columna 10: Saldo Histórico Acumulado
-            saldo_tot = saldos_historicos.get(emp["id"], 0.0)
-            c_acum = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
-            c_acum.grid(row=row_idx, column=10, padx=2, pady=2, sticky="nsew")
-            col_a = ("#059669", "#34D399") if saldo_tot > 0 else (("#DC2626", "#F87171") if saldo_tot < 0 else "gray")
-            ctk.CTkLabel(
-                c_acum, text=formatear_hm(saldo_tot, mostrar_signo=(saldo_tot < 0)),
-                font=ctk.CTkFont(size=12, weight="bold"), text_color=col_a
-            ).pack(expand=True, pady=8)
+                c_sem = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
+                c_sem.grid(row=row_idx, column=9, padx=2, pady=2, sticky="nsew")
+                col_s = ("#059669", "#34D399") if balance_semanal > 0 else (("#DC2626", "#F87171") if balance_semanal < 0 else "gray")
+                ctk.CTkLabel(c_sem, text=formatear_hm(balance_semanal, mostrar_signo=True), font=ctk.CTkFont(size=12, weight="bold"), text_color=col_s).pack(expand=True, pady=8)
+
+                saldo_tot = saldos_historicos.get(emp["id"], 0.0)
+                c_acum = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
+                c_acum.grid(row=row_idx, column=10, padx=2, pady=2, sticky="nsew")
+                col_a = ("#059669", "#34D399") if saldo_tot > 0 else (("#DC2626", "#F87171") if saldo_tot < 0 else "gray")
+                ctk.CTkLabel(c_acum, text=formatear_hm(saldo_tot, mostrar_signo=(saldo_tot < 0)), font=ctk.CTkFont(size=12, weight="bold"), text_color=col_a).pack(expand=True, pady=8)
+
+        # Ejecutar en hilo secundario y actualizar la UI en el hilo principal con self.after
+        from core.cache import ejecutar_en_hilo
+        ejecutar_en_hilo(consultar_datos, lambda datos: self.after(0, lambda: pintar_tabla(datos)))

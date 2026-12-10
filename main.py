@@ -1,3 +1,4 @@
+import threading
 import customtkinter as ctk
 from core.supabase_sync import supabase
 from modules.gestor_documentos import limpiar_borradores_temporales
@@ -107,7 +108,13 @@ class AppRH(ctk.CTk):
         self.verificar_supabase()
         limpiar_borradores_temporales()
         verificar_proximos_festivos(dias_anticipacion=10)
+        threading.Thread(target=self._tareas_inicio_segundo_plano, daemon=True).start()
         self.cambiar_vista("Expedientes")
+
+    def _tareas_inicio_segundo_plano(self):
+        self.verificar_supabase()
+        verificar_proximos_festivos(dias_anticipacion=10)
+        limpiar_borradores_temporales()
 
     def cambiar_apariencia(self, seleccion: str):
         ctk.set_appearance_mode("Light" if "Claro" in seleccion else "Dark")

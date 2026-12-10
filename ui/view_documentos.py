@@ -187,74 +187,77 @@ class VistaDocumentos(ctk.CTkFrame):
         es_comunicado = (tipo_actual == "Comunicado General")
         empleado = None
 
-        try:
-            if es_comunicado:
-                self.lbl_titulo_historial.configure(text="Comunicados Generales (Toda la Clínica)")
-                res = (
-                    supabase.table("historial_documentos")
-                    .select("*")
-                    .is_("empleado_id", "null")
-                    .order("fecha_emision", desc=True)
-                    .execute()
-                )
-            else:
-                self.lbl_titulo_historial.configure(text="Control de Documentos del Colaborador")
-                seleccion = self.combo_empleado.get()
-                if seleccion not in self.mapa_empleados:
-                    return
-                empleado = self.mapa_empleados[seleccion]
-                res = (
-                    supabase.table("historial_documentos")
-                    .select("*")
-                    .eq("empleado_id", empleado["id"])
-                    .order("fecha_emision", desc=True)
-                    .execute()
-                )
-            docs = res.data
-        except Exception:
-            docs = []
+        if es_comunicado:
+            self.lbl_titulo_historial.configure(text="Comunicados Generales (Toda la Clínica)")
+        else:
+            self.lbl_titulo_historial.configure(text="Control de Documentos del Colaborador")
+            seleccion = self.combo_empleado.get()
+            if seleccion not in self.mapa_empleados:
+                return
+            empleado = self.mapa_empleados[seleccion]
 
-        if not docs:
-            ctk.CTkLabel(self.lista_historial, text="Sin documentos emitidos.", text_color="gray").pack(pady=20)
-            return
+        lbl_cargando = ctk.CTkLabel(self.lista_historial, text="⏳ Cargando historial...", text_color="gray")
+        lbl_cargando.pack(pady=20)
 
-        for doc in docs:
-            card = ctk.CTkFrame(self.lista_historial, border_width=1, border_color=("#E2E8F0", "#334155"))
-            card.pack(fill="x", padx=5, pady=5)
-            
-            fecha_corta = doc["fecha_emision"][:10] # type: ignore
-            ruta_local = doc.get("ruta_local") # type: ignore
-            esta_firmado = bool(ruta_local and os.path.exists(ruta_local)) # type: ignore
+        def consultar():
+            try:
+                if es_comunicado:
+                    res = supabase.table("historial_documentos").select("*").is_("empleado_id", "null").order("fecha_emision", desc=True).execute()
+                else:
+                    res = supabase.table("historial_documentos").select("*").eq("empleado_id", empleado["id"]).order("fecha_emision", desc=True).execute() # type: ignore
+                return res.data
+            except Exception:
+                return []
 
-            estado_tag = "✅ Archivado" if esta_firmado else "⏳ Pendiente de firma"
-            color_tag = ("#059669", "#34D399") if esta_firmado else ("#D97706", "#FBBF24")
+        def pintar(docs: list):
+            if not self.winfo_exists():
+                return
+            lbl_cargando.destroy()
 
-            header_card = ctk.CTkFrame(card, fg_color="transparent")
-            header_card.pack(fill="x", padx=10, pady=(6, 0))
-            ctk.CTkLabel(header_card, text=f"{doc['tipo_documento']} ({fecha_corta})", font=ctk.CTkFont(weight="bold")).pack(side="left") # type: ignore
-            ctk.CTkLabel(header_card, text=estado_tag, font=ctk.CTkFont(size=11, weight="bold"), text_color=color_tag).pack(side="right")
+            if not docs:
+                ctk.CTkLabel(self.lista_historial, text="Sin documentos emitidos.", text_color="gray").pack(pady=20)
+                return
 
-            ctk.CTkLabel(card, text=doc["motivo_resumen"], font=ctk.CTkFont(size=11), text_color="gray", wraplength=260, justify="left").pack(anchor="w", padx=10, pady=(2, 6)) # type: ignore
-            
-            botones_card = ctk.CTkFrame(card, fg_color="transparent")
-            botones_card.pack(anchor="e", padx=10, pady=(0, 8))
+            for doc in docs:
+                card = ctk.CTkFrame(self.lista_historial, border_width=1, border_color=("#E2E8F0", "#334155"))
+                card.pack(fill="x", padx=5, pady=5)
+                
+                fecha_corta = doc["fecha_emision"][:10]
+                ruta_local = doc.get("ruta_local")
+                esta_firmado = bool(ruta_local and os.path.exists(ruta_local))
 
-            if esta_firmado:
-                boton_outline(
-                    botones_card, text="Ver Archivo", variante="azul", height=26, width=85,
-                    command=lambda r=ruta_local: abrir_ruta_nativa(r) # type: ignore
-                ).pack(side="left", padx=(0, 5))
+                estado_tag = "✅ Archivado" if esta_firmado else "⏳ Pendiente de firma"
+                color_tag = ("#059669", "#34D399") if esta_firmado else ("#D97706", "#FBBF24")
 
-                if ruta_local.lower().endswith(".pdf"): # type: ignore
+                header_card = ctk.CTkFrame(card, fg_color="transparent")
+                header_card.pack(fill="x", padx=10, pady=(6, 0))
+                ctk.CTkLabel(header_card, text=f"{doc['tipo_documento']} ({fecha_corta})", font=ctk.CTkFont(weight="bold")).pack(side="left")
+                ctk.CTkLabel(header_card, text=estado_tag, font=ctk.CTkFont(size=11, weight="bold"), text_color=color_tag).pack(side="right")
+
+                ctk.CTkLabel(card, text=doc["motivo_resumen"], font=ctk.CTkFont(size=11), text_color="gray", wraplength=260, justify="left").pack(anchor="w", padx=10, pady=(2, 6))
+                
+                botones_card = ctk.CTkFrame(card, fg_color="transparent")
+                botones_card.pack(anchor="e", padx=10, pady=(0, 8))
+
+                if esta_firmado:
                     boton_outline(
-                        botones_card, text="🖨️ Imprimir", variante="verde", height=26, width=85,
-                        command=lambda r=ruta_local: self.imprimir_documento_historial(r) # type: ignore
+                        botones_card, text="Ver Archivo", variante="azul", height=26, width=85,
+                        command=lambda r=ruta_local: abrir_ruta_nativa(r)
+                    ).pack(side="left", padx=(0, 5))
+
+                    if ruta_local.lower().endswith(".pdf"):
+                        boton_outline(
+                            botones_card, text="🖨️ Imprimir", variante="verde", height=26, width=85,
+                            command=lambda r=ruta_local: self.imprimir_documento_historial(r)
+                        ).pack(side="left")
+                else:
+                    boton_outline(
+                        botones_card, text="📤 Subir Firmado", variante="ambar", height=26, width=120,
+                        command=lambda d=doc, e=empleado: self.subir_firmado(d, e) # type: ignore
                     ).pack(side="left")
-            else:
-                boton_outline(
-                    botones_card, text="📤 Subir Firmado", variante="ambar", height=26, width=120,
-                    command=lambda d=doc, e=empleado: self.subir_firmado(d, e) # type: ignore
-                ).pack(side="left")
+
+        from core.cache import ejecutar_en_hilo
+        ejecutar_en_hilo(consultar, lambda datos: self.after(0, lambda: pintar(datos)))
 
     def subir_firmado(self, doc: dict, empleado: dict):
         ruta_archivo = filedialog.askopenfilename(

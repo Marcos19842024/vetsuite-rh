@@ -287,25 +287,35 @@ class VistaRoles(ctk.CTkFrame):
             text=f"Rol Semanal: {self.lunes_actual.strftime('%d/%m/%Y')} al {domingo_actual.strftime('%d/%m/%Y')}"
         )
 
-        self.roles_semana_cache = obtener_roles_semana(self.lunes_actual.isoformat(), domingo_actual.isoformat())
-        mapa_festivos = dict(FESTIVOS_OFICIALES)
+        lbl_cargando = ctk.CTkLabel(self.scroll_principal, text="⏳ Cargando rol semanal...", text_color="gray")
+        lbl_cargando.pack(pady=40)
 
-        mapa_roles = {}
-        for r in self.roles_semana_cache:
-            partes = r["turno"].split("|", 1)
-            area_nombre = partes[0].strip()
-            horario_texto = partes[1].strip() if len(partes) > 1 else ""
-            if area_nombre not in AREAS_COBERTURA:
-                area_nombre = "Vacaciones" if "Vacaciones" in r["turno"] else "Clínica"
-            r["_horario_limpio"] = horario_texto
-            mapa_roles.setdefault((area_nombre, r["fecha"]), []).append(r)
+        def consultar():
+            return obtener_roles_semana(self.lunes_actual.isoformat(), domingo_actual.isoformat())
 
-        # 1. Tabla Operativa (Clínica, Estética, Pensión, Recepción, Transporte, Guardia)
-        self._construir_bloque_tabla(
-            self.scroll_principal, "", AREAS_TRABAJO, mapa_roles, mapa_festivos, es_ausencia=False
-        )
+        def pintar(roles_data: list):
+            if not self.winfo_exists():
+                return
+            lbl_cargando.destroy()
+            self.roles_semana_cache = roles_data
+            mapa_festivos = dict(FESTIVOS_OFICIALES)
 
-        # 2. Tabla Separada de Ausencias (Vacaciones y Descanso)
-        self._construir_bloque_tabla(
-            self.scroll_principal, "🌴 Vacaciones y Descansos de la Semana", AREAS_AUSENCIAS, mapa_roles, mapa_festivos, es_ausencia=True
-        )
+            mapa_roles = {}
+            for r in self.roles_semana_cache:
+                partes = r["turno"].split("|", 1)
+                area_nombre = partes[0].strip()
+                horario_texto = partes[1].strip() if len(partes) > 1 else ""
+                if area_nombre not in AREAS_COBERTURA:
+                    area_nombre = "Vacaciones" if "Vacaciones" in r["turno"] else "Clínica"
+                r["_horario_limpio"] = horario_texto
+                mapa_roles.setdefault((area_nombre, r["fecha"]), []).append(r)
+
+            self._construir_bloque_tabla(
+                self.scroll_principal, "", AREAS_TRABAJO, mapa_roles, mapa_festivos, es_ausencia=False
+            )
+            self._construir_bloque_tabla(
+                self.scroll_principal, "🌴 Vacaciones y Descansos de la Semana", AREAS_AUSENCIAS, mapa_roles, mapa_festivos, es_ausencia=True
+            )
+
+        from core.cache import ejecutar_en_hilo
+        ejecutar_en_hilo(consultar, lambda datos: self.after(0, lambda: pintar(datos)))

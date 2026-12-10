@@ -59,58 +59,66 @@ class VistaExpedientes(ctk.CTkFrame):
         for w in self.tabla_scroll.winfo_children():
             w.destroy()
 
-        encabezados = ["Estatus", "ID", "Nombre Completo", "Puesto", "Área", "Ingreso", "Expediente"]
-        for col_idx, texto_col in enumerate(encabezados):
-            celda_h = ctk.CTkFrame(self.tabla_scroll, fg_color="#1E293B", corner_radius=4, height=38)
-            celda_h.grid(row=0, column=col_idx, padx=2, pady=(2, 6), sticky="nsew")
-            ctk.CTkLabel(
-                celda_h, text=texto_col, font=ctk.CTkFont(size=12, weight="bold"), text_color="#FFFFFF"
-            ).pack(expand=True, pady=6)
+        lbl_cargando = ctk.CTkLabel(self.tabla_scroll, text="⏳ Cargando directorio...", text_color="gray")
+        lbl_cargando.grid(row=0, column=0, columnspan=7, pady=30)
 
-        empleados = obtener_empleados()
-        if not empleados:
-            ctk.CTkLabel(
-                self.tabla_scroll, text="No hay empleados registrados. Haz clic en '+ Nuevo Colaborador'.",
-                text_color="gray"
-            ).grid(row=1, column=0, columnspan=7, pady=30)
-            return
+        def pintar_tabla(empleados: list):
+            if not self.winfo_exists():
+                return
+            lbl_cargando.destroy()
 
-        for row_idx, emp in enumerate(empleados, start=1):
-            es_activo = emp.get("estatus", "ACTIVO") == "ACTIVO"
-            bg_fila = ("#FFFFFF", "#1E293B") if row_idx % 2 == 1 else ("#F1F5F9", "#172033")
-            color_txt = ("#0F172A", "#F8FAFC") if es_activo else "gray"
+            encabezados = ["Estatus", "ID", "Nombre Completo", "Puesto", "Área", "Ingreso", "Expediente"]
+            for col_idx, texto_col in enumerate(encabezados):
+                celda_h = ctk.CTkFrame(self.tabla_scroll, fg_color="#1E293B", corner_radius=4, height=38)
+                celda_h.grid(row=0, column=col_idx, padx=2, pady=(2, 6), sticky="nsew")
+                ctk.CTkLabel(
+                    celda_h, text=texto_col, font=ctk.CTkFont(size=12, weight="bold"), text_color="#FFFFFF"
+                ).pack(expand=True, pady=6)
 
-            valores = [
-                ("🟢 Activo" if es_activo else "🔴 Baja", "center"),
-                (emp["numero_empleado"], "center"),
-                (emp["nombre_completo"], "w"),
-                (emp["puesto"], "w"),
-                (emp["area"], "center"),
-                (emp["fecha_ingreso"], "center")
-            ]
+            if not empleados:
+                ctk.CTkLabel(
+                    self.tabla_scroll, text="No hay empleados registrados. Haz clic en '+ Nuevo Colaborador'.",
+                    text_color="gray"
+                ).grid(row=1, column=0, columnspan=7, pady=30)
+                return
 
-            for col_idx, (texto, alineacion) in enumerate(valores):
-                celda = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4, cursor="hand2")
-                celda.grid(row=row_idx, column=col_idx, padx=2, pady=2, sticky="nsew")
+            for row_idx, emp in enumerate(empleados, start=1):
+                es_activo = emp.get("estatus", "ACTIVO") == "ACTIVO"
+                bg_fila = ("#FFFFFF", "#1E293B") if row_idx % 2 == 1 else ("#F1F5F9", "#172033")
+                color_txt = ("#0F172A", "#F8FAFC") if es_activo else "gray"
 
-                lbl = ctk.CTkLabel(
-                    celda, text=texto,
-                    font=ctk.CTkFont(size=12, weight="bold" if col_idx in (1, 2) else "normal"),
-                    text_color=color_txt, anchor=alineacion
-                )
-                lbl.pack(fill="both", expand=True, padx=10, pady=8)
+                valores = [
+                    ("🟢 Activo" if es_activo else "🔴 Baja", "center"),
+                    (emp["numero_empleado"], "center"),
+                    (emp["nombre_completo"], "w"),
+                    (emp["puesto"], "w"),
+                    (emp["area"], "center"),
+                    (emp["fecha_ingreso"], "center")
+                ]
 
-                # Habilitar doble clic tanto en la celda como en el texto para abrir edición
-                celda.bind("<Double-Button-1>", lambda e, data=emp: self.abrir_modal_empleado(data))
-                lbl.bind("<Double-Button-1>", lambda e, data=emp: self.abrir_modal_empleado(data))
+                for col_idx, (texto, alineacion) in enumerate(valores):
+                    celda = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4, cursor="hand2")
+                    celda.grid(row=row_idx, column=col_idx, padx=2, pady=2, sticky="nsew")
 
-            # Columna 6: Botón que abre el Visor / Gestor de Archivos del Expediente
-            celda_btn = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
-            celda_btn.grid(row=row_idx, column=6, padx=2, pady=2, sticky="nsew")
-            boton_outline(
-                celda_btn, text="📂 Expediente", variante="azul", width=105, height=26,
-                command=lambda e=emp: VisorExpedienteModal(self, e)
-            ).pack(expand=True, pady=5)
+                    lbl = ctk.CTkLabel(
+                        celda, text=texto,
+                        font=ctk.CTkFont(size=12, weight="bold" if col_idx in (1, 2) else "normal"),
+                        text_color=color_txt, anchor=alineacion
+                    )
+                    lbl.pack(fill="both", expand=True, padx=10, pady=8)
+
+                    celda.bind("<Double-Button-1>", lambda event, data=emp: self.abrir_modal_empleado(data))
+                    lbl.bind("<Double-Button-1>", lambda event, data=emp: self.abrir_modal_empleado(data))
+
+                celda_btn = ctk.CTkFrame(self.tabla_scroll, fg_color=bg_fila, corner_radius=4)
+                celda_btn.grid(row=row_idx, column=6, padx=2, pady=2, sticky="nsew")
+                boton_outline(
+                    celda_btn, text="📂 Expediente", variante="azul", width=105, height=26,
+                    command=lambda data=emp: VisorExpedienteModal(self, data)
+                ).pack(expand=True, pady=5)
+
+        from core.cache import ejecutar_en_hilo
+        ejecutar_en_hilo(obtener_empleados, lambda datos: self.after(0, lambda: pintar_tabla(datos)))
 
     def abrir_modal_empleado(self, emp: dict | None = None):
         """Abre ventana modal para crear nuevo empleado o editar/dar de baja uno existente."""

@@ -2,15 +2,10 @@ import os
 import re
 from core.supabase_sync import supabase
 import config
+from core.cache import obtener_empleados_rapido
 
-def obtener_empleados() -> list:
-    """Obtiene la lista de empleados ordenados de forma ascendente por su ID."""
-    try:
-        res = supabase.table("empleados").select("*").order("numero_empleado", desc=False).execute()
-        return res.data
-    except Exception as e:
-        print(f"Error al obtener empleados: {e}")
-        return []
+def obtener_empleados(forzar_recarga: bool = False) -> list:
+    return obtener_empleados_rapido(forzar_recarga=forzar_recarga)
 
 def generar_ruta_carpeta(numero_empleado: str, nombre_completo: str) -> str:
     """Calcula la ruta exacta de la carpeta del expediente según ID y nombre."""
@@ -62,6 +57,7 @@ def registrar_empleado(numero: str, nombre: str, puesto: str, area: str, fecha_i
         }
         supabase.table("empleados").insert(datos).execute()
         crear_carpeta_local(datos["numero_empleado"], datos["nombre_completo"])
+        obtener_empleados_rapido(forzar_recarga=True)
         return True, "Empleado registrado y carpeta de expediente creada."
     except Exception as e:
         return False, f"Error al registrar (verifica que el ID no esté duplicado): {e}"
@@ -107,6 +103,7 @@ def actualizar_empleado(
         else:
             os.makedirs(ruta_nueva, exist_ok=True)
 
+        obtener_empleados_rapido(forzar_recarga=True)
         return True, "Datos actualizados y expediente conservado."
     except Exception as e:
         return False, f"Error al actualizar: {e}"
@@ -114,6 +111,7 @@ def actualizar_empleado(
 def cambiar_estatus_empleado(emp_id: str, nuevo_estatus: str) -> bool:
     try:
         supabase.table("empleados").update({"estatus": nuevo_estatus}).eq("id", emp_id).execute()
+        obtener_empleados_rapido(forzar_recarga=True)
         return True
     except Exception as e:
         print(f"Error al cambiar estatus: {e}")

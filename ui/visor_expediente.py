@@ -187,7 +187,7 @@ class VisorExpedienteModal(ctk.CTkToplevel):
             btns.grid(row=0, column=1, padx=12, pady=8, sticky="e")
 
             ruta_local = doc.get("ruta_local", "") # type: ignore
-            existe_local = ruta_local and os.path.exists(ruta_local)
+            existe_local = ruta_local and os.path.exists(ruta_local) # type: ignore
 
             if existe_local:
                 boton_outline(
