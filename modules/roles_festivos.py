@@ -167,9 +167,9 @@ def exportar_rol_imagen(lunes: date, roles_semana: list) -> str:
 
     dibujar_filas(AREAS_AUSENCIAS, "#F3E8FF")
 
-    nombre_img = f"Rol_Semanal_{lunes.isoformat()}_al_{domingo.isoformat()}.png"
+    nombre_img = f"Rol_Semanal_{lunes.isoformat()}_al_{domingo.isoformat()}.jpg"
     ruta_img = os.path.join(CARPETA_ROLES, nombre_img)
-    img.save(ruta_img)
+    img.save(ruta_img, "JPEG", quality=90, optimize=True)
     return ruta_img
 
 def imprimir_rol_pdf(lunes: date, roles_semana: list) -> tuple[bool, str]:

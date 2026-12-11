@@ -8,6 +8,11 @@ from core.supabase_sync import (
 )
 from ui.calendario_picker import SelectorFecha
 from ui.estilos import boton_outline
+import os
+from PIL import Image, ImageDraw, ImageFont
+from core.sistema_os import abrir_ruta_nativa
+import config
+
 
 DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 
@@ -24,6 +29,109 @@ def formatear_hm(horas_dec: float, mostrar_signo: bool = True) -> str:
         return "0h"
     return f"{signo}{h}h {m:02d}m" if m > 0 else f"{signo}{h}h"
 
+def exportar_banco_horas_jpg(lunes: date, empleados: list, todos_movs: list) -> str:
+    """Genera una imagen JPG de la semana actual del banco de horas lista para WhatsApp."""
+    carpeta_export = os.path.join(config.DATA_DIR, "banco_horas_exportados")
+    os.makedirs(carpeta_export, exist_ok=True)
+
+    domingo = lunes + timedelta(days=6)
+    ini_str, fin_str = lunes.isoformat(), domingo.isoformat()
+
+    mapa_celdas = {}
+    saldos_historicos = {}
+    for m in todos_movs:
+        val = float(m["horas"]) if m["tipo"] == "A_FAVOR" else -float(m["horas"])
+        saldos_historicos[m["empleado_id"]] = saldos_historicos.get(m["empleado_id"], 0.0) + val
+        if ini_str <= m["fecha"] <= fin_str:
+            mapa_celdas.setdefault((m["empleado_id"], m["fecha"]), []).append(m)
+
+    ancho_nom, ancho_area, ancho_dia, ancho_tot = 210, 120, 88, 95
+    ancho_total = ancho_nom + ancho_area + (ancho_dia * 7) + (ancho_tot * 2) + 40
+    alto_header, alto_fila = 85, 48
+    alto_total = alto_header + (max(len(empleados), 1) * alto_fila) + 30
+
+    img = Image.new("RGB", (ancho_total, alto_total), "#FFFFFF")
+    draw = ImageDraw.Draw(img)
+
+    try:
+        f_titulo = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 18)
+        f_sub = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 12)
+        f_celda = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 11)
+    except Exception:
+        f_titulo = f_sub = f_celda = ImageFont.load_default()
+
+    # Título
+    draw.rectangle([20, 15, ancho_total - 20, 50], fill="#1E293B")
+    draw.text((35, 22), f"BANCO DE HORAS DEVOLUTIVAS  •  {lunes.strftime('%d/%m/%Y')} al {domingo.strftime('%d/%m/%Y')}", fill="#FFFFFF", font=f_titulo)
+
+    # Encabezados de columnas
+    y = 53
+    cols = [("Colaborador", ancho_nom), ("Área", ancho_area)]
+    for i in range(7):
+        df = lunes + timedelta(days=i)
+        cols.append((f"{DIAS_SEMANA[i]} {df.strftime('%d/%m')}", ancho_dia))
+    cols.extend([("Semana", ancho_tot), ("Acumulado", ancho_tot)])
+
+    x = 20
+    for titulo_c, w_c in cols:
+        draw.rectangle([x, y, x + w_c, y + 32], fill="#334155", outline="#CBD5E1")
+        draw.text((x + 8, y + 9), titulo_c, fill="#FFFFFF", font=f_sub)
+        x += w_c
+
+    y += 32
+
+    # Filas por colaborador
+    for idx, emp in enumerate(empleados):
+        bg = "#FFFFFF" if idx % 2 == 0 else "#F8FAFC"
+        balance_sem = 0.0
+        x = 20
+
+        # Nombre
+        draw.rectangle([x, y, x + ancho_nom, y + alto_fila], fill=bg, outline="#CBD5E1")
+        draw.text((x + 8, y + 16), f"[{emp['numero_empleado']}] {emp['nombre_completo'][:22]}", fill="#0F172A", font=f_celda)
+        x += ancho_nom
+
+        # Área
+        draw.rectangle([x, y, x + ancho_area, y + alto_fila], fill=bg, outline="#CBD5E1")
+        draw.text((x + 8, y + 16), emp["area"][:14], fill="#64748B", font=f_celda)
+        x += ancho_area
+
+        # Días Lunes a Domingo
+        for d_i in range(7):
+            f_dia = (lunes + timedelta(days=d_i)).isoformat()
+            regs = mapa_celdas.get((emp["id"], f_dia), [])
+            draw.rectangle([x, y, x + ancho_dia, y + alto_fila], fill=bg, outline="#CBD5E1")
+            if not regs:
+                draw.text((x + 35, y + 16), "—", fill="#94A3B8", font=f_celda)
+            else:
+                etiquetas = []
+                for r in regs:
+                    es_fav = r["tipo"] == "A_FAVOR"
+                    v_sig = float(r["horas"]) if es_fav else -float(r["horas"])
+                    balance_sem += v_sig
+                    etiquetas.append(formatear_hm(v_sig, mostrar_signo=True))
+                color_t = "#059669" if balance_sem >= 0 else "#D97706"
+                draw.multiline_text((x + 8, y + 10), "\n".join(etiquetas), fill=color_t, font=f_celda, spacing=2)
+            x += ancho_dia
+
+        # Balance Semana
+        draw.rectangle([x, y, x + ancho_tot, y + alto_fila], fill="#EFF6FF", outline="#CBD5E1")
+        col_s = "#059669" if balance_sem > 0 else ("#DC2626" if balance_sem < 0 else "#64748B")
+        draw.text((x + 10, y + 16), formatear_hm(balance_sem, mostrar_signo=True), fill=col_s, font=f_sub)
+        x += ancho_tot
+
+        # Saldo Acumulado
+        saldo_tot = saldos_historicos.get(emp["id"], 0.0)
+        draw.rectangle([x, y, x + ancho_tot, y + alto_fila], fill="#F1F5F9", outline="#CBD5E1")
+        col_a = "#059669" if saldo_tot > 0 else ("#DC2626" if saldo_tot < 0 else "#64748B")
+        draw.text((x + 10, y + 16), formatear_hm(saldo_tot, mostrar_signo=(saldo_tot < 0)), fill=col_a, font=f_sub)
+
+        y += alto_fila
+
+    ruta_jpg = os.path.join(carpeta_export, f"Banco_Horas_{ini_str}_al_{fin_str}.jpg")
+    img.save(ruta_jpg, "JPEG", quality=90, optimize=True)
+    return ruta_jpg
+
 class VistaBancoHoras(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, **kwargs)
@@ -31,6 +139,7 @@ class VistaBancoHoras(ctk.CTkFrame):
         self.empleados_lista = [e for e in obtener_empleados() if e.get("estatus", "ACTIVO") == "ACTIVO"]
         self.mapa_empleados = {f"{e['numero_empleado']} - {e['nombre_completo']}": e for e in self.empleados_lista}
         self.mapa_por_id = {e["id"]: f"{e['numero_empleado']} - {e['nombre_completo']}" for e in self.empleados_lista}
+        self.todos_movs_cache = []  # Caché de movimientos para exportar JPG al instante
 
         hoy = date.today()
         self.lunes_actual = hoy - timedelta(days=hoy.weekday())
@@ -38,7 +147,7 @@ class VistaBancoHoras(ctk.CTkFrame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)
 
-        # --- ENCABEZADO COMPACTO + BOTÓN NUEVO ---
+        # --- ENCABEZADO COMPACTO + BOTÓN IMAGEN WHATSAPP ---
         header_frame = ctk.CTkFrame(self, fg_color="transparent")
         header_frame.grid(row=0, column=0, padx=20, pady=(15, 8), sticky="ew")
         header_frame.grid_columnconfigure(0, weight=1)
@@ -47,6 +156,11 @@ class VistaBancoHoras(ctk.CTkFrame):
             header_frame, text="Banco de Horas Devolutivas",
             font=ctk.CTkFont(size=22, weight="bold")
         ).grid(row=0, column=0, sticky="w")
+
+        boton_outline(
+            header_frame, text="📲 Imagen WhatsApp", variante="verde", width=155, height=34,
+            command=self.descargar_imagen_whatsapp
+        ).grid(row=0, column=1, sticky="e")
 
         # --- NAVEGACIÓN SEMANAL ---
         nav_semana = ctk.CTkFrame(self, fg_color="transparent")
@@ -80,6 +194,10 @@ class VistaBancoHoras(ctk.CTkFrame):
         self.tabla_scroll.grid_columnconfigure(10, weight=1, minsize=95)
 
         self.cargar_tabla_semanal()
+
+    def descargar_imagen_whatsapp(self):
+        ruta_jpg = exportar_banco_horas_jpg(self.lunes_actual, self.empleados_lista, self.todos_movs_cache)
+        abrir_ruta_nativa(ruta_jpg)
 
     def cambiar_semana(self, dias_delta: int):
         self.lunes_actual += timedelta(days=dias_delta)
@@ -236,7 +354,6 @@ class VistaBancoHoras(ctk.CTkFrame):
 
         def consultar_datos():
             try:
-                # UNA sola consulta trae todo el banco de horas (es muy ligero)
                 res = supabase.table("banco_horas").select("*").execute()
                 return res.data
             except Exception:
@@ -246,6 +363,7 @@ class VistaBancoHoras(ctk.CTkFrame):
             if not self.winfo_exists():
                 return
             lbl_cargando.destroy()
+            self.todos_movs_cache = todos_movs  # Guarda caché para exportar JPG
 
             ini_str = self.lunes_actual.isoformat()
             fin_str = domingo_actual.isoformat()
@@ -269,7 +387,6 @@ class VistaBancoHoras(ctk.CTkFrame):
                 celda_h = ctk.CTkFrame(self.tabla_scroll, fg_color="#1E293B", corner_radius=4, height=40)
                 celda_h.grid(row=0, column=col_idx, padx=2, pady=(2, 6), sticky="nsew")
                 ctk.CTkLabel(celda_h, text=texto_col, font=ctk.CTkFont(size=11, weight="bold"), text_color="#FFFFFF").pack(expand=True, pady=4)
-
             for row_idx, emp in enumerate(self.empleados_lista, start=1):
                 bg_fila = ("#FFFFFF", "#1E293B") if row_idx % 2 == 1 else ("#F1F5F9", "#172033")
                 balance_semanal = 0.0
@@ -323,6 +440,5 @@ class VistaBancoHoras(ctk.CTkFrame):
                 col_a = ("#059669", "#34D399") if saldo_tot > 0 else (("#DC2626", "#F87171") if saldo_tot < 0 else "gray")
                 ctk.CTkLabel(c_acum, text=formatear_hm(saldo_tot, mostrar_signo=(saldo_tot < 0)), font=ctk.CTkFont(size=12, weight="bold"), text_color=col_a).pack(expand=True, pady=8)
 
-        # Ejecutar en hilo secundario y actualizar la UI en el hilo principal con self.after
         from core.cache import ejecutar_en_hilo
         ejecutar_en_hilo(consultar_datos, lambda datos: self.after(0, lambda: pintar_tabla(datos)))
